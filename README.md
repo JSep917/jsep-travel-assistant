@@ -36,7 +36,6 @@ npm run dev
 DATABASE_BACKEND=memory uvicorn app.main:app --port 8000
 ```
 
-进程退出后会话记录清空，适合本地调试。
 
 ## 目录
 
