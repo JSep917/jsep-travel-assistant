@@ -1,20 +1,9 @@
-# 运行时依赖（Python 3.11）
-#
-# 用 ~= 表示「兼容版本」：允许补丁级更新，不跨次版本。
-#   fastapi~=0.141   →  >=0.141.0, <0.142.0
-# 想完全复现某次安装的结果，用 pip freeze 生成精确版本。
-#
-#   python -m venv .venv
-#   .venv/Scripts/activate        # Windows
-#   source .venv/bin/activate     # macOS / Linux
-#   pip install -r requirements.txt
+# ~= 允许补丁级更新，不跨次版本
 
-# --- Web 框架 ---
 fastapi~=0.141
 uvicorn~=0.53
 starlette~=1.6
 
-# --- Agent 编排 ---
 langgraph~=1.2
 langgraph-checkpoint~=4.3
 langgraph-checkpoint-postgres~=3.1
@@ -23,10 +12,8 @@ langchain-core~=1.8
 langchain-openai~=1.1
 langchain-mcp-adapters~=0.3
 
-# --- 数据库 ---
 psycopg[binary,pool]~=3.3
 
-# --- 配置与工具 ---
 pydantic~=2.13
 pydantic-settings~=2.15
 python-dotenv~=1.2
