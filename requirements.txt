@@ -1,0 +1,30 @@
+# 运行时依赖，版本取自实际使用的环境（Python 3.11）
+#
+#   python -m venv .venv
+#   .venv/Scripts/activate        # Windows
+#   source .venv/bin/activate     # macOS / Linux
+#   pip install -r requirements.txt
+
+# --- Web 框架 ---
+fastapi==0.141.1
+uvicorn==0.53.0
+starlette==1.6.0
+
+# --- Agent 编排 ---
+langgraph==1.2.24
+langgraph-checkpoint==4.3.2
+langgraph-checkpoint-postgres==3.1.2
+langgraph-store-postgres==0.1.0
+langchain-core==1.8.5
+langchain-openai==1.1.9
+langchain-mcp-adapters==0.3.2
+
+# --- 数据库 ---
+psycopg[binary,pool]==3.3.5
+
+# --- 配置与工具 ---
+pydantic==2.13.5
+pydantic-settings==2.15.0
+python-dotenv==1.2.3
+PyYAML==6.0.3
+async-lru==2.4.0
