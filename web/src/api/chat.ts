@@ -71,16 +71,23 @@ export interface ThreadSummary {
   updatedAt: string
 }
 
-/** 两种人工介入 */
+/** 两种人工介入：补充信息 / 工具执行前确认 */
 export type InterruptPayload =
   | {
       type: 'inquire'
       details: { field: string; question: string; required?: boolean }[]
     }
   | {
-      type: 'subagent_approval'
-      subagent: string
-      payload: unknown
+      type: 'tool_approval'
+      /** 要执行的工具名 */
+      tool: string
+      /** 人话说明，优先展示；没配时后端会退回工具名 */
+      title?: string
+      /** 调用参数，展示给用户判断 */
+      args?: Record<string, unknown>
+      /** 发起方的子 Agent 名；主 Agent 自己的工具没有这个字段 */
+      agent?: string
+      allowed_decisions?: string[]
     }
 
 export type ChatEvent =
@@ -185,6 +192,8 @@ interface ThreadHistory {
   todos: TodoItem[]
   /** key 是轮次号，value 是这一轮按顺序记录的 custom 事件 */
   events: Record<string, RawAgentEvent[]>
+  /** 这一轮还挂着审批/追问，刷新后要把卡片还给用户 */
+  interrupt: InterruptPayload | null
 }
 
 export async function fetchThreadHistory(
@@ -193,6 +202,7 @@ export async function fetchThreadHistory(
     messages?: { id?: string | null; type: string; content: string }[]
     todos?: unknown
     events?: Record<string, RawAgentEvent[]>
+    interrupt?: InterruptPayload | null
   }>(`/api/threads/${encodeURIComponent(threadId)}/messages`)
 
   const rows = data.messages ?? []
@@ -205,6 +215,7 @@ export async function fetchThreadHistory(
     })),
     todos: toTodos(data.todos),
     events: data.events ?? {},
+    interrupt: data.interrupt ?? null,
   }
 }
 

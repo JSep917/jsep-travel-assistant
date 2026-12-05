@@ -50,9 +50,13 @@ onBeforeUnmount(() => window.clearTimeout(timer))
           :events="events"
           :active="isStreaming"
           :waiting="waiting"
+          :stopped="message.stopped"
         />
 
-        <div v-if="message.content && hasTimeline" class="msg__divider" />
+        <div
+          v-if="hasTimeline && (message.content || message.stopped)"
+          class="msg__divider"
+        />
 
         <MarkdownBody
           v-if="message.content"
@@ -61,7 +65,6 @@ onBeforeUnmount(() => window.clearTimeout(timer))
         />
 
         <p v-if="message.stopped" class="msg__stopped">已停止生成</p>
-
         <div v-if="!isStreaming && message.content" class="msg__actions">
           <button class="action" type="button" @click="copy">
             <AppIcon :name="copied ? 'check' : 'copy'" :size="14" />

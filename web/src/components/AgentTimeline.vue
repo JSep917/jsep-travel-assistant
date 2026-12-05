@@ -13,8 +13,10 @@ const props = withDefaults(
     active?: boolean
     /** 正在等用户填表（ask_user 中断） */
     waiting?: boolean
+    /** 这一轮被用户中止了，不算"已完成" */
+    stopped?: boolean
   }>(),
-  { defaultOpen: false, active: false, waiting: false },
+  { defaultOpen: false, active: false, waiting: false, stopped: false },
 )
 
 const expanded = ref(props.defaultOpen)
@@ -163,10 +165,32 @@ const finished = computed(
 )
 
 /**
+ * 总耗时：从第一个动作开始到最后一步结束的跨度。
+ * 用跨度而不是"各轮相加"，因为轮与轮之间还有空档，跨度更接近用户的等待感受。
+ * 全部结束后才显示，避免中途出现一个不断跳变的数字。
+ */
+const totalDuration = computed(() => {
+  if (!finished.value) return ''
+
+  const times = steps.value.filter(
+    (event) => event.startedAt && event.endedAt,
+  )
+  if (times.length === 0) return ''
+
+  const start = Math.min(...times.map((event) => event.startedAt as number))
+  const end = Math.max(...times.map((event) => event.endedAt as number))
+
+  return end > start ? formatMs(end - start) : ''
+})
+
+/**
  * 可见性：一发送就让它出现（作为实时指示），
  * 一轮结束而确实没有任何工具调用时再隐藏，纯问答不留空壳。
+ * 被中止的那一轮例外——要让用户看到"停在哪一步"。
  */
-const visible = computed(() => props.active || hasActivity.value)
+const visible = computed(
+  () => props.active || props.stopped || hasActivity.value,
+)
 
 /** 还在跑：有运行中的事件，或者消息本身还在流式 */
 const busy = computed(() => Boolean(running.value) || props.active)
@@ -251,9 +275,12 @@ const displayEvents = computed<AgentEvent[]>(() => {
       kind: 'tool',
       // 合并成一行仍叫「调用 task」，不再出现「并行委派 ×N」这种额外概念
       label: '调用 task',
-      detail: `${cluster.length} 个子任务 · 总耗时 ${formatMs(
-        Math.max(...ends) - Math.min(...starts),
-      )}`,
+      // 全跑完才谈耗时：中途用当前时间兜底只能算出"发起间隔"这种假数字
+      detail: runningGroup
+        ? `${cluster.length} 个子任务 · 进行中`
+        : `${cluster.length} 个子任务 · 总耗时 ${formatMs(
+            Math.max(...ends) - Math.min(...starts),
+          )}`,
       state: runningGroup ? 'running' : 'done',
       // 带上起止时间，轮标题的耗时才算得出来；
       // 全部返回前不给结束时间，总耗时只在收尾后出现
@@ -437,6 +464,9 @@ const headline = computed(() => {
   // 模型在输出答案——输出本身也是一种思考，不再单列「生成中」
   if (props.active) return '思考中…'
 
+  // 被用户中止：不管做了几步，都不能说"已完成"
+  if (props.stopped) return '已停止'
+
   if (finished.value) return '已完成'
 
   // 失败收尾：沿用最后一次重试事件的原文，链路更直观
@@ -476,7 +506,7 @@ if (import.meta.env.DEV) {
         <span v-if="busy" class="spinner" />
         <AppIcon
           v-else
-          :name="finished && !waiting ? 'check' : failed ? 'close' : 'dot'"
+          :name="stopped ? 'stop' : finished && !waiting ? 'check' : failed ? 'close' : 'dot'"
           :size="13"
         />
       </span>
@@ -484,6 +514,7 @@ if (import.meta.env.DEV) {
       <span class="timeline__title">{{ headline }}</span>
       <span v-if="steps.length" class="timeline__meta">
         {{ doneCount }}/{{ steps.length }} 步
+        <template v-if="totalDuration"> · {{ totalDuration }}</template>
       </span>
 
       <AppIcon

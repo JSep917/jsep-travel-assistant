@@ -210,7 +210,7 @@ export function useChat() {
     void refreshThreads()
   }
 
-  /** 回复人工介入：inquire 传字段值，subagent_approval 传 {approved} */
+  /** 回复人工介入：inquire 传字段值，tool_approval 传 { approval: bool } */
   async function respondInterrupt(value: unknown) {
     if (!threadId.value || isStreaming.value) return
 
@@ -302,14 +302,63 @@ export function useChat() {
       const now = Date.now()
       const built: ChatMessage[] = []
       let turn = 0
-      let claimedTurn = 0
+
+      /**
+       * 认领这一轮的事件。
+       *
+       * 后端按"请求次数"给轮次号，前端按"用户消息条数"数轮次——被取消的轮、
+       * 连发两条消息都会让两边错位。所以不要求号码精确相等：只要事件轮的号
+       * 不晚于当前轮，就按顺序认领一个，避免整轮事件因为对不上而被丢掉。
+       */
+      const pendingTurns = Object.keys(data.events)
+        .map(Number)
+        .sort((a, b) => a - b)
+
+      const claimEvents = (currentTurn: number): AgentEvent[] => {
+        // 取「不晚于当前轮的最新一轮」：用户看到的那条回复，对应最近一次请求
+        let pick = -1
+        for (let i = 0; i < pendingTurns.length; i += 1) {
+          if (pendingTurns[i] <= currentTurn) pick = i
+        }
+        if (pick < 0) return []
+
+        const raw = data.events[String(pendingTurns.splice(pick, 1)[0])]
+        if (!raw?.length) return []
+
+        const events: AgentEvent[] = []
+        for (const item of raw) {
+          applyCustomTo(events, item.name, item.payload)
+        }
+        // 中断/异常结束的那一轮可能停在 running，历史里统一收尾（含子项）
+        finishEvents(events)
+        return events
+      }
 
       threadId.value = id
+
+      /** 给"发出去但没等到回复"的那条用户消息补一个占位气泡（只在前端） */
+      const pushStopped = (userMessage: ChatMessage) => {
+        built.push({
+          id: `stopped-${userMessage.id}`,
+          role: 'assistant',
+          content: '',
+          createdAt: userMessage.createdAt + 1,
+          status: 'done',
+          stopped: true,
+          events: claimEvents(turn),
+        })
+      }
 
       data.messages.forEach((row, index) => {
         const createdAt = now - (data.messages.length - index) * 1000
 
         if (row.role === 'user') {
+          // 上一条也是用户消息 → 那一轮被取消或中断了，没有回复，补个占位
+          const prev = built[built.length - 1]
+          if (prev && prev.role === 'user' && turn > 0) {
+            pushStopped(prev)
+          }
+
           turn += 1
           built.push({
             id: row.id,
@@ -321,18 +370,7 @@ export function useChat() {
           return
         }
 
-        const events: AgentEvent[] = []
-        if (turn > 0 && claimedTurn !== turn) {
-          const raw = data.events[String(turn)]
-          if (raw?.length) {
-            claimedTurn = turn
-            for (const item of raw) {
-              applyCustomTo(events, item.name, item.payload)
-            }
-            // 中断/异常结束的那一轮可能停在 running，历史里统一收尾（含子项）
-            finishEvents(events)
-          }
-        }
+        const events = claimEvents(turn)
 
         // 同一轮里模型可能说好几段（说一句 → 调工具 → 再说一句），
         // 合并成一个气泡，和实时流式的表现保持一致
@@ -357,6 +395,16 @@ export function useChat() {
           events: events.length > 0 ? events : undefined,
         })
       })
+
+      // 最后一条也是用户消息：这一轮被取消了，同样补个占位
+      // 但如果还挂着审批，就不算"停止"——卡片会重新出现，等用户确认
+      const last = built[built.length - 1]
+      if (last && last.role === 'user' && !data.interrupt) {
+        pushStopped(last)
+      }
+
+      // 刷新时把待处理的审批/追问恢复出来，否则用户只能重发一遍
+      pendingInterrupt.value = data.interrupt ?? null
 
       messages.value = built
       plan.value = data.todos

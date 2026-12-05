@@ -861,10 +861,12 @@ body.is-resizing .panel {
   transition: opacity 160ms ease;
 }
 
+/* 中止提示按正文排，不缩成脚注 —— 它是这一轮的回答内容 */
 .msg__stopped {
-  margin: 8px 0 0;
-  font-size: 12px;
-  color: var(--text-tertiary);
+  margin: 0 0 12px;
+  font-size: 15px;
+  line-height: 1.8;
+  color: var(--text-secondary);
 }
 
 /* 状态卡和正文之间的分隔线：让「过程」和「结论」在视觉上分开 */
@@ -1409,8 +1411,9 @@ body.is-resizing .panel {
   border-radius: 10px;
 }
 
+/* 收起时也保留步数/耗时：这是"做了多少、花了多久"的唯一入口 */
 .timeline--collapsed .timeline__meta {
-  display: none;
+  opacity: 0.85;
 }
 
 .timeline__body {
@@ -1791,6 +1794,21 @@ body.is-resizing .panel {
   font-size: 12.5px;
   line-height: 1.6;
   color: var(--text-secondary);
+}
+
+/* 审批卡片的主标题：这次要做什么，一行说清 */
+.interrupt__title {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.interrupt__meta {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--text-tertiary);
 }
 
 .interrupt__hint code {

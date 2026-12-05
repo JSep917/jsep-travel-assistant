@@ -12,13 +12,20 @@ const details = computed(() =>
   props.payload.type === 'inquire' ? props.payload.details : [],
 )
 
-const subagentName = computed(() =>
-  props.payload.type === 'subagent_approval' ? props.payload.subagent : '',
+// 后端给了人话说明就用它，没给退回工具名
+const toolTitle = computed(() => {
+  if (props.payload.type !== 'tool_approval') return ''
+  return props.payload.title || props.payload.tool
+})
+
+const agentName = computed(() =>
+  props.payload.type === 'tool_approval' ? (props.payload.agent ?? '') : '',
 )
 
-const payloadText = computed(() => {
-  if (props.payload.type !== 'subagent_approval') return ''
-  const raw = JSON.stringify(props.payload.payload, null, 2) ?? ''
+const argsText = computed(() => {
+  if (props.payload.type !== 'tool_approval' || !props.payload.args) return ''
+
+  const raw = JSON.stringify(props.payload.args, null, 2) ?? ''
   return raw.length > 500 ? `${raw.slice(0, 500)}…` : raw
 })
 
@@ -68,16 +75,18 @@ function submit() {
       const value = (values[detail.field] ?? '').trim()
       if (value) filled[detail.field] = value
     }
-    emit('submit', filled)
+    // 一个都没填时不能发空对象：LangGraph 会把它当成"没有 resume 值"，
+    // 于是中断重新抛出、卡片又弹一次
+    emit('submit', Object.keys(filled).length ? filled : { skipped: true })
     return
   }
 
-  emit('submit', { approved: true })
+  emit('submit', { approval: true })
 }
 
 function reject() {
   if (props.busy) return
-  emit('submit', { approved: false })
+  emit('submit', { approval: false })
 }
 </script>
 
@@ -85,12 +94,10 @@ function reject() {
   <div class="interrupt">
     <div class="interrupt__head">
       <AppIcon name="alert" :size="15" />
-      <span>需要你确认</span>
+      <span>{{ payload.type === 'inquire' ? '需要你补充信息' : '需要你确认' }}</span>
     </div>
 
     <template v-if="payload.type === 'inquire'">
-      <p class="interrupt__hint">Agent 缺少必要信息，补充后它会继续执行。</p>
-
       <label
         v-for="(detail, index) in details"
         :key="detail.field"
@@ -105,7 +112,6 @@ function reject() {
           v-model="values[detail.field]"
           class="interrupt__input"
           type="text"
-          :placeholder="detail.field"
           @keydown.enter.prevent="submit"
         />
       </label>
@@ -121,11 +127,14 @@ function reject() {
     </template>
 
     <template v-else>
-      <p class="interrupt__hint">
-        子 Agent <code>{{ subagentName }}</code> 请求执行，需要你确认。
+      <p class="interrupt__title">{{ toolTitle }}</p>
+      <p class="interrupt__meta">
+        <template v-if="agentName">{{ agentName }} 请求执行</template>
+        <template v-else>主流程请求执行</template>
+        · <code>{{ payload.tool }}</code>
       </p>
 
-      <pre v-if="payloadText" class="interrupt__payload">{{ payloadText }}</pre>
+      <pre v-if="argsText" class="interrupt__payload">{{ argsText }}</pre>
 
       <div class="interrupt__actions">
         <button
@@ -134,7 +143,7 @@ function reject() {
           :disabled="busy"
           @click="submit"
         >
-          同意执行
+          允许执行
         </button>
         <button
           class="interrupt__ghost"
