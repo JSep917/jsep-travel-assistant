@@ -1,6 +1,7 @@
-from agents.create_agent import build_agent_graph, AgentBuildConfig
+from agents.runtime.build import AgentBuildConfig, build_agent_graph
 from services.mcp.amap_service import get_amap_tools
 from pydantic import BaseModel, Field
+from typing import Literal, Any
 from pathlib import Path
 import logging
 import yaml
@@ -12,10 +13,15 @@ logger = logging.getLogger(__name__)
 
 TOOL_REGISTRY = {}
 
+class InterruptRule(BaseModel):
+    label: str | None = None
+    allowed_decisions: list[Literal['approve', 'reject']] = Field(default=['approve', 'reject'])
+
 class AgentConfig(BaseModel):
     name: str
     description: str
     tools: list[str] = Field(default_factory=list)
+    interrupt_on: dict[str, InterruptRule] = Field(default_factory=dict)
     system_prompt: str
     source_path: str | None = None
 
@@ -60,7 +66,7 @@ def render_subagent_catalog() -> str:
     return "\n".join(lines)
 
 
-async def build_subagents(llm, state_schema, checkpointer = None) -> dict:
+async def build_subagents(llm: Any, state_schema: type, checkpointer: Any) -> dict:
     """加载所有 subagent"""
     configs: dict[str, AgentConfig] = load_configs()
     subagents = {}
@@ -70,6 +76,7 @@ async def build_subagents(llm, state_schema, checkpointer = None) -> dict:
             config=AgentBuildConfig(
                 llm=llm,
                 tools=resolve_tools(config.tools),
+                interrupt_on=config.interrupt_on,
                 state_schema=state_schema,
                 checkpointer=checkpointer,
                 system_prompt=config.system_prompt,

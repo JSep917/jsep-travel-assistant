@@ -1,6 +1,6 @@
 """装配主 Agent 图：MCP 工具 + 子 Agent + 工具清单"""
 
-from agents.create_agent import AgentBuildConfig, build_agent_graph
+from agents.runtime.build import AgentBuildConfig, build_agent_graph
 from agents.subagents.loader import build_subagents, init_tools
 from langgraph.graph.state import CompiledStateGraph
 from agents.main_agent.tools import (
@@ -19,10 +19,6 @@ logger = get_logger("app.graph")
 
 ROOT = Path(__file__).resolve().parents[2]
 MAIN_PROMPT_PATH = ROOT / "agents" / "main_agent" / "AGENTS.md"
-
-
-def load_system_prompt() -> str:
-    return MAIN_PROMPT_PATH.read_text(encoding="utf-8")
 
 
 async def build_app_graph(llm: Any, checkpointer: Any, store: Any) -> CompiledStateGraph:
@@ -50,7 +46,7 @@ async def build_app_graph(llm: Any, checkpointer: Any, store: Any) -> CompiledSt
             store=store,
             state_schema=MainAgent,
             checkpointer=checkpointer,
-            system_prompt=load_system_prompt(),
+            system_prompt=MAIN_PROMPT_PATH.read_text(encoding="utf-8"),
         )
     )
     logger.info("main agent 已就绪")

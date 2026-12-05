@@ -1,9 +1,7 @@
 """模型客户端。"""
 
-from functools import lru_cache
-
 from langchain_openai import ChatOpenAI
-
+from functools import lru_cache
 from settings import settings
 
 

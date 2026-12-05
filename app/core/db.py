@@ -1,7 +1,6 @@
 """数据库连接与建表"""
 
 from psycopg_pool import AsyncConnectionPool
-
 from app.db.schema import SCHEMA_STATEMENTS
 from app.core.logging import get_logger
 

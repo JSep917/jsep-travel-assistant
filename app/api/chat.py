@@ -1,7 +1,8 @@
+from agents.runtime.repair import reject_pending_interrupts, repair_orphan_tool_calls
 from app.core.logging import get_logger
 from fastapi import APIRouter, Header
 from fastapi.responses import StreamingResponse
-from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessageChunk, HumanMessage
 from pydantic import BaseModel, Field
 from langgraph.types import Command
 from uuid import uuid4
@@ -56,13 +57,12 @@ async def event_stream(
     # 一次请求 = 一轮对话；resume 续跑沿用同一轮
     if new_turn:
         turn = await event_repo.next_turn(thread_id)
-        events: list[dict] = []
+        # 用户没处理审批就直接发新消息：先按拒绝收尾，否则线程卡在中断上
+        await reject_pending_interrupts(graph, config)
+        # 再把上一轮残留的「有调用、无结果」补齐
+        await repair_orphan_tool_calls(graph, config, mode="patch")
     else:
         turn = await event_repo.current_turn(thread_id)
-        events = [
-            {"name": row["name"], "payload": row["payload"]}
-            for row in await event_repo.load(thread_id, turn)
-        ]
 
     yield sse(event="meta", data={"thread_id": thread_id, "turn": turn})
 
@@ -78,11 +78,13 @@ async def event_stream(
                 data = chunk if isinstance(chunk, dict) else {"data": chunk}
                 # 带上时间戳，前端据此判断哪些调用是并行跑的
                 data = {**data, "ts": int(time.time() * 1000)}
-                # 存原始事件，前端回放时用和实时同一套映射
-                events.append({
-                    "name": str(data.get("event") or "custom"),
-                    "payload": data,
-                })
+                # 逐条落库：中途取消/断开时，发生过的事件也能回放
+                await event_repo.append(
+                    thread_id,
+                    turn,
+                    str(data.get("event") or "custom"),
+                    data,
+                )
                 yield sse(event="custom", data=data)
                 continue
 
@@ -145,8 +147,6 @@ async def event_stream(
                 preview=messages[-1].content,
             )
 
-        # 模型调用失败时没有 token 流，正文只在图状态里；
-        # 一起带出去，前端才不会出现「要刷新才看到错误」
         final_content = ""
         if messages:
             last = messages[-1]
@@ -167,19 +167,6 @@ async def event_stream(
                 "type": type(e).__name__,
             }
         )
-    finally:
-        # 中断、报错、正常结束都要落库
-        if events:
-            try:
-                await event_repo.replace(
-                    thread_id=thread_id,
-                    turn=turn,
-                    events=events,
-                )
-            except Exception:
-                logger.exception(
-                    "执行事件落库失败 thread_id=%s turn=%s", thread_id, turn
-                )
 
 
 @router.post("/stream")
@@ -271,35 +258,10 @@ async def chat_cancel(
         logger.warning("取消时读取 state 失败: %s", e)
         return {"ok": False, "patched": 0, "message": str(e)}
 
-    values = snapshot.values or {}
-    messages = list(values.get('messages') or [])
-    todos = list(values.get('todos') or [])
+    todos = list(snapshot.values.get('todos') or [])
 
-    pending_ai = None
-    for message in reversed(messages):
-        if isinstance(message, AIMessage):
-            pending_ai = message
-            break
-
-    answered = {
-        message.tool_call_id
-        for message in messages
-        if isinstance(message, ToolMessage)
-    }
-
-    patches = [
-        ToolMessage(
-            content=json.dumps(
-                {"ok": False, "error": "用户取消了本次操作"},
-                ensure_ascii=False,
-            ),
-            tool_call_id=call["id"],
-            name=call.get("name"),
-            status="error",
-        )
-        for call in (pending_ai.tool_calls if pending_ai else [])
-        if call["id"] not in answered
-    ]
+    # 给没结果的工具调用补占位消息
+    patched = await repair_orphan_tool_calls(graph, config, mode="patch")
 
     # 计划里还在进行中的步骤，跟着这一轮一起标成已取消
     cancelled_todos = [
@@ -312,26 +274,21 @@ async def chat_cancel(
         1 for before, after in zip(todos, cancelled_todos) if before != after
     )
 
-    update = {}
-    if patches:
-        update['messages'] = patches
     if changed_todos:
-        update['todos'] = cancelled_todos
+        try:
+            await graph.aupdate_state(config, {"todos": cancelled_todos})
+        except Exception as e:
+            # 图还在跑的时候写 state 会冲突，交给前端重试
+            logger.warning("取消时写 state 失败: %s", e)
+            return {"ok": False, "patched": patched, "message": str(e)}
 
-    if not update:
+    if not patched and not changed_todos:
         return {"ok": True, "patched": 0}
-
-    try:
-        await graph.aupdate_state(config, update)
-    except Exception as e:
-        # 图还在跑的时候写 state 会冲突，交给前端重试
-        logger.warning("取消时写 state 失败: %s", e)
-        return {"ok": False, "patched": 0, "message": str(e)}
 
     logger.info(
         "已取消 %s：%s 个挂起调用、%s 条计划",
         body.thread_id,
-        len(patches),
+        patched,
         changed_todos,
     )
-    return {"ok": True, "patched": len(patches)}
+    return {"ok": True, "patched": patched}

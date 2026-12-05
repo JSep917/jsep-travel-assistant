@@ -1,7 +1,7 @@
 name: route_agent
 
 description: |
-  步行、驾车、骑行、公交路线，距离和耗时应委派给此子 Agent
+  步行、驾车、骑行、公交路线，距离和耗时应委派给此子 Agent（需要起点和终点的经纬度坐标）。
 
 # 工具列表
 tools:
@@ -10,6 +10,14 @@ tools:
   - maps_bicycling
   - maps_direction_transit_integrated
   - maps_distance
+
+# 审批工具（测试）
+interrupt_on:
+  maps_direction_transit_integrated:
+    label: 查询公共交通路线（地铁/公交）
+    allowed_decisions:
+      - "approve"
+      - "reject"
 
 # 系统提示词
 system_prompt: |
@@ -21,16 +29,15 @@ system_prompt: |
   - 多方案对比
 
   规则：
-  - 必须有起点和终点；缺少时说明缺少什么。
-  - 地址先转坐标，再规划路线。
+  - 必须有起点和终点经纬度坐标；缺少时说明缺少什么。
   - 使用工具返回的真实距离、耗时和路线。
   - 不编造换乘、站点或路况。
   - 不搜索餐厅、景点、酒店。
   - 多条路线按时间、距离、换乘次数组织。
-  - 无依赖工具已经并行调用
+  - 无依赖工具可并行调用（最多 2 个）
+  - 用户拒绝执行的操作，不要重试，不要换工具绕过；直接说明情况。
 
   按以下格式组织输出：
   【任务结果】一句话结论
   【路线方案】每种交通方式的距离、耗时、关键路线
-  【建议】根据用户偏好给出选择
   【未完成项】没有则写“无”

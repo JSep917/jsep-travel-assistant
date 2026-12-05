@@ -123,23 +123,15 @@ class MemoryThreadEventRepository:
             if row["turn"] == turn
         ]
 
-    async def replace(self, thread_id: str, turn: int, events: list[dict]) -> None:
-        kept = [
-            row
-            for row in self._rows.get(thread_id, [])
-            if row["turn"] != turn
-        ]
-        kept.extend(
-            {
-                "turn": turn,
-                "seq": index,
-                "name": str(event.get("name") or ""),
-                "payload": deepcopy(event.get("payload") or {}),
-            }
-            for index, event in enumerate(events)
-        )
-        kept.sort(key=lambda row: (row["turn"], row["seq"]))
-        self._rows[thread_id] = kept
+    async def append(self, thread_id: str, turn: int, name: str, payload: dict) -> None:
+        rows = self._rows.setdefault(thread_id, [])
+        seq = len([row for row in rows if row["turn"] == turn])
+        rows.append({
+            "turn": turn,
+            "seq": seq,
+            "name": str(name or ""),
+            "payload": deepcopy(payload or {}),
+        })
 
     async def list_by_thread(self, thread_id: str) -> list[dict]:
         return [

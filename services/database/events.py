@@ -58,39 +58,34 @@ class ThreadEventRepository:
                 )
                 return await cur.fetchall()
 
-    async def replace(self, thread_id: str, turn: int, events: list[dict]) -> None:
-        """整轮覆盖写：先删这一轮，再按顺序插入，重试/中断都不会写重。"""
+    async def append(self, thread_id: str, turn: int, name: str, payload: dict) -> None:
+        """逐条追加：流被中断（用户取消、断开）时，已经发生过的事件也留得住。"""
         async with self.pool.connection() as conn:
             async with conn.cursor() as cur:
                 await cur.execute(
                     """
-                    delete from thread_events
-                    where thread_id = %s
-                      and turn = %s
-                    """,
-                    (thread_id, turn),
-                )
-
-                for index, event in enumerate(events):
-                    await cur.execute(
-                        """
-                        insert into thread_events (
-                            thread_id, turn, seq, name, payload
-                        )
-                        values (%s, %s, %s, %s, %s::jsonb)
-                        """,
-                        (
-                            thread_id,
-                            turn,
-                            index,
-                            str(event.get("name") or ""),
-                            json.dumps(
-                                event.get("payload") or {},
-                                ensure_ascii=False,
-                                default=str,
-                            ),
-                        ),
+                    insert into thread_events (thread_id, turn, seq, name, payload)
+                    values (
+                        %s,
+                        %s,
+                        coalesce((
+                            select max(seq) + 1
+                            from thread_events
+                            where thread_id = %s and turn = %s
+                        ), 0),
+                        %s,
+                        %s::jsonb
                     )
+                    """,
+                    (
+                        thread_id,
+                        turn,
+                        thread_id,
+                        turn,
+                        str(name or ""),
+                        json.dumps(payload or {}, ensure_ascii=False, default=str),
+                    ),
+                )
 
     async def list_by_thread(self, thread_id: str) -> list[dict]:
         async with self.pool.connection() as conn:

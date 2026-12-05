@@ -1,17 +1,14 @@
-"""配置：读环境变量与 .env，并在导入时校验。
+"""配置：读环境变量与 .env，并在导入时校验。"""
 
-只做「读到值并检查」这件事，不构造任何有副作用的对象
-（模型客户端在 agents/llm.py，连接池在 app/core/persistence.py）。
-"""
-
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import model_validator
+from dotenv import load_dotenv
 from typing import Literal
 
-from pydantic import model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+load_dotenv()
 
 
 class Settings(BaseSettings):
-    # .env 里还有不少别的键（LANGSMITH、MILVUS 等），未声明的忽略掉
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     # --- 模型服务 ---

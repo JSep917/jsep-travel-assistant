@@ -1,3 +1,5 @@
+"""上下文的压缩"""
+
 from langchain_core.messages.utils import count_tokens_approximately
 from langchain_core.messages import SystemMessage
 from agents.llm import get_summary_llm
@@ -5,6 +7,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+# 压缩阈值、保留最近轮数
 MODEL_CONTEXT_WINDOWS = 1_000_000
 KEEP_TURNS = 3
 MAX_TOKENS = int(MODEL_CONTEXT_WINDOWS * 0.6)
@@ -36,7 +39,7 @@ def build_recent_context(messages: list) -> tuple[list, list]:
     recent_turns = total_turns[-KEEP_TURNS:]
     older_turns = total_turns[:-KEEP_TURNS]
     recent_context = []
-
+    # 最近 1 轮完整保留 KEEP_TURNS - 1 轮压缩过长工具消息
     for turn in recent_turns[:-1]:
         for message in turn:
             content = str(message.content)

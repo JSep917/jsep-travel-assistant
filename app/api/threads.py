@@ -100,11 +100,15 @@ async def get_messages(
             "payload": row["payload"],
         })
 
+    # 挂起的中断：刷新页面后要把审批卡片还回去，否则用户只能重发一遍
+    interrupts = [i for task in snapshot.tasks for i in task.interrupts]
+
     return {
         "thread_id": thread_id,
         "messages": messages,
         "todos": snapshot.values.get('todos') or [],
         "events": events,
+        "interrupt": interrupts[0].value if interrupts else None,
     }
 
 

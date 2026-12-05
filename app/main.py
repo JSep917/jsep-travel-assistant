@@ -1,22 +1,21 @@
-import asyncio
-import sys
-import time
 from contextlib import asynccontextmanager
-
+import asyncio
+import time
+import sys
 if sys.platform == "win32":
     asyncio.set_event_loop_policy(
         asyncio.WindowsSelectorEventLoopPolicy()
     )
 
-from fastapi import FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
-from starlette.middleware.base import BaseHTTPMiddleware
-
-from app.api import chat, threads
-from app.core.graph import build_app_graph
-from app.core.logging import get_logger, setup_logging
 from app.core.persistence import close_persistence, create_persistence
+from starlette.middleware.base import BaseHTTPMiddleware
+from app.core.logging import get_logger, setup_logging
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse
+from app.core.graph import build_app_graph
 from agents.llm import get_main_llm
+from fastapi import FastAPI, Request
+from app.api import chat, threads
 from settings import settings
 
 setup_logging()
@@ -95,6 +94,11 @@ def create_app() -> FastAPI:
 
     @app.get("/", include_in_schema=False)
     async def root():
+        # 直接进接口文档，省得每次手动敲 /docs
+        return RedirectResponse(url="/docs")
+
+    @app.get("/health", include_in_schema=False)
+    async def health():
         return {"ok": True, "service": "agent-api"}
 
     app.include_router(chat.router)
