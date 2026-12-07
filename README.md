@@ -45,13 +45,20 @@ uvicorn app.main:app --port 8000
 
 ```bash
 cd web
-npm install
+npm install  # 首次
 npm run dev
 ```
 
 打开 http://localhost:5173 ，接口文档在 http://localhost:8000/docs 。
 
 ## 命令行启动
+
+克隆并进入目录：
+
+```bash
+git clone https://github.com/JSep917/jsep-travel-assistant.git
+cd jsep-travel-assistant
+```
 
 Windows PowerShell：
 
@@ -88,6 +95,16 @@ uvicorn app.main:app --port 8000
 ```
 
 验证：`http://127.0.0.1:8000/health` 返回 `{"ok": true}`。
+
+启动前端（仍在项目根目录）：
+
+```bash
+cd web
+npm install  # 首次
+npm run dev
+```
+
+打开 http://localhost:5173 。
 
 ## 目录
 
