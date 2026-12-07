@@ -16,6 +16,12 @@
 
 ## 快速开始
 
+前置：Python 3.11+、Node.js（地图能力由 npx 拉起的 MCP 服务提供）。
+
+```bash
+pip install -r requirements.txt
+```
+
 在根目录 `.env` 配好四项：
 
 ```bash
