@@ -22,13 +22,17 @@
 pip install -r requirements.txt
 ```
 
-在根目录 `.env` 配好四项：
+在根目录 `.env` 配好：
 
 ```bash
 DEEPSEEK_API_KEY=...
 DEEPSEEK_BASE_URL=https://api.deepseek.com
 AMAP_API_KEY=...
-POSTGRESQL_URL=postgresql://user:pass@localhost:5432/db
+# 内存
+DATABASE_BACKEND=memory
+# Postgres -> 创建数据库 -> 指定 URL
+# DATABASE_BACKEND=postgresql
+# POSTGRESQL_URL=postgresql://user:pass@localhost:5432/db
 ```
 
 启动后端：
@@ -47,13 +51,43 @@ npm run dev
 
 打开 http://localhost:5173 ，接口文档在 http://localhost:8000/docs 。
 
-## 不用数据库
+## 命令行启动
 
-没有数据库时，用内存后端快速试跑（不落库，重启即清空）：
+Windows PowerShell：
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\activate
+pip install -r requirements.txt
+
+$deepseek = Read-Host "DeepSeek API Key"
+$amap = Read-Host "AMap API Key"
+# 内存
+$envText = "DEEPSEEK_API_KEY=$deepseek`nDEEPSEEK_BASE_URL=https://api.deepseek.com`nAMAP_API_KEY=$amap`nDATABASE_BACKEND=memory`n"
+# Postgres -> 创建数据库 -> 指定 URL
+# $envText = "DEEPSEEK_API_KEY=$deepseek`nDEEPSEEK_BASE_URL=https://api.deepseek.com`nAMAP_API_KEY=$amap`nDATABASE_BACKEND=postgresql`nPOSTGRESQL_URL=postgresql://user:pass@localhost:5432/db`n"
+[System.IO.File]::WriteAllText("$PWD\.env", $envText, (New-Object System.Text.UTF8Encoding $false))
+
+uvicorn app.main:app --port 8000
+```
+
+Linux / macOS：
 
 ```bash
-DATABASE_BACKEND=memory uvicorn app.main:app --port 8000
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+
+read -p "DeepSeek API Key: " deepseek
+read -p "AMap API Key: " amap
+# 内存
+printf 'DEEPSEEK_API_KEY=%s\nDEEPSEEK_BASE_URL=https://api.deepseek.com\nAMAP_API_KEY=%s\nDATABASE_BACKEND=memory\n' "$deepseek" "$amap" > .env
+# Postgres -> 创建数据库 -> 指定 URL
+# printf 'DEEPSEEK_API_KEY=%s\nDEEPSEEK_BASE_URL=https://api.deepseek.com\nAMAP_API_KEY=%s\nDATABASE_BACKEND=postgresql\nPOSTGRESQL_URL=postgresql://user:pass@localhost:5432/db\n' "$deepseek" "$amap" > .env
+
+uvicorn app.main:app --port 8000
 ```
+
+验证：`http://127.0.0.1:8000/health` 返回 `{"ok": true}`。
 
 ## 目录
 
